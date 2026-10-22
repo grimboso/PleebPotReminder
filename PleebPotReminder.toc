@@ -10,5 +10,6 @@
 ## SavedVariables: PleebPotReminderDB
 ## SavedVariablesPerCharacter: PleebPotReminderCharacterDB
 
+Profiling.lua
 PleebPotReminder_Core.lua
 PleebPotReminder_Config.lua
