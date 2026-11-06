@@ -36,6 +36,46 @@ local MANA_POTION_ITEM_IDS = {
   241301,
 }
 
+local FOREVER_HEALTHSTONE_ITEM_IDS = {
+  19013, 19012, 9421, -- Major
+  19011, 19010, 5510, -- Greater
+  19009, 19008, 5509, -- Healthstone
+  19007, 19006, 5511, -- Lesser
+  19005, 19004, 5512, -- Minor
+}
+
+local FOREVER_POTION_ITEM_IDS = {
+  13446, 282011, 241650, 23579, -- Major, Restored, Major Discolored, McWeaksauce
+  17348, 3928, 288896, 18839, 17349, 247242, -- Superior and PvP variants
+  1710, 287977, 247241, -- Greater
+  929, 268883, 247240, -- Healing
+  858, 287967, 268882, 247239, -- Lesser
+  118, 287966, 268881, 4596, -- Minor
+  18253, 2456, 9144, 20002, 12190, -- Rejuvenation, Wildvine, Dreamless Sleep
+}
+
+local FOREVER_MANA_POTION_ITEM_IDS = {
+  13444, 282013, 23578, 17351, -- Major, Restored, Diet McWeaksauce, Major Draught
+  13443, 288897, 18841, 17352, -- Superior and PvP variants
+  6149, 3827, 3385, 287969, 2455, 287968, -- Greater through Minor
+  18253, 2456, 9144, 20002, 12190, -- Rejuvenation, Wildvine, Dreamless Sleep
+}
+
+local BATTLEGROUND_DRAUGHTS = {
+  [17348] = true,
+  [17349] = true,
+  [17351] = true,
+  [17352] = true,
+}
+
+local interface = select(4, GetBuildInfo())
+local isForever = interface >= 16000 and interface < 20000
+
+if isForever then
+  POTION_ITEM_IDS = FOREVER_POTION_ITEM_IDS
+  MANA_POTION_ITEM_IDS = FOREVER_MANA_POTION_ITEM_IDS
+end
+
 ns.DEFAULTS = {
   enabled = true,
   healthstoneThreshold = 40,
@@ -187,6 +227,25 @@ local function IsItemReady(itemID, itemCount)
   return enabled == true and startTime == 0 and duration == 0
 end
 
+local function FindForeverConsumable(itemIDs, inBattleground)
+  local firstOwnedID, firstOwnedCount
+  for index = 1, #itemIDs do
+    local itemID = itemIDs[index]
+    if inBattleground or not BATTLEGROUND_DRAUGHTS[itemID] then
+      local count = C_Item.GetItemCount(itemID)
+      if count > 0 then
+        if IsItemReady(itemID, count) then
+          return itemID, count, true
+        end
+        if not firstOwnedID then
+          firstOwnedID, firstOwnedCount = itemID, count
+        end
+      end
+    end
+  end
+  return firstOwnedID or itemIDs[1], firstOwnedCount or 0, false
+end
+
 local function FindFirstOwnedItem(itemIDs)
   for index = 1, #itemIDs do
     local itemID = itemIDs[index]
@@ -236,16 +295,27 @@ local function RefreshOwnedItemCache()
   local oldPotionItemID = cachedPotionItemID
   local oldManaPotionItemID = cachedManaPotionItemID
 
-  cachedPotionItemID, cachedPotionCount = FindFirstOwnedItem(POTION_ITEM_IDS)
-  cachedManaPotionItemID, cachedManaPotionCount =
-    FindFirstOwnedItem(MANA_POTION_ITEM_IDS)
-  RefreshHealthstoneCache()
+  if isForever then
+    local _, instanceType = IsInInstance()
+    local inBattleground = instanceType == "pvp"
+    cachedHealthstoneItemID, cachedHealthstoneCount, cachedHealthstoneReady =
+      FindForeverConsumable(FOREVER_HEALTHSTONE_ITEM_IDS, inBattleground)
+    cachedPotionItemID, cachedPotionCount, cachedPotionReady =
+      FindForeverConsumable(POTION_ITEM_IDS, inBattleground)
+    cachedManaPotionItemID, cachedManaPotionCount, cachedManaPotionReady =
+      FindForeverConsumable(MANA_POTION_ITEM_IDS, inBattleground)
+  else
+    cachedPotionItemID, cachedPotionCount = FindFirstOwnedItem(POTION_ITEM_IDS)
+    cachedManaPotionItemID, cachedManaPotionCount =
+      FindFirstOwnedItem(MANA_POTION_ITEM_IDS)
+    RefreshHealthstoneCache()
 
-  cachedPotionReady = IsItemReady(cachedPotionItemID, cachedPotionCount)
-  cachedManaPotionReady = IsItemReady(
-    cachedManaPotionItemID,
-    cachedManaPotionCount
-  )
+    cachedPotionReady = IsItemReady(cachedPotionItemID, cachedPotionCount)
+    cachedManaPotionReady = IsItemReady(
+      cachedManaPotionItemID,
+      cachedManaPotionCount
+    )
+  end
 
   if oldHealthstoneItemID ~= cachedHealthstoneItemID
     or oldPotionItemID ~= cachedPotionItemID
@@ -256,21 +326,31 @@ local function RefreshOwnedItemCache()
 end
 
 local function RefreshCooldownReadiness()
+  local oldHealthstoneItemID = cachedHealthstoneItemID
+  local oldPotionItemID = cachedPotionItemID
+  local oldManaPotionItemID = cachedManaPotionItemID
   local oldHealthstoneReady = cachedHealthstoneReady
   local oldPotionReady = cachedPotionReady
   local oldManaPotionReady = cachedManaPotionReady
 
-  cachedHealthstoneReady = IsItemReady(
-    cachedHealthstoneItemID,
-    cachedHealthstoneCount
-  )
-  cachedPotionReady = IsItemReady(cachedPotionItemID, cachedPotionCount)
-  cachedManaPotionReady = IsItemReady(
-    cachedManaPotionItemID,
-    cachedManaPotionCount
-  )
+  if isForever then
+    RefreshOwnedItemCache()
+  else
+    cachedHealthstoneReady = IsItemReady(
+      cachedHealthstoneItemID,
+      cachedHealthstoneCount
+    )
+    cachedPotionReady = IsItemReady(cachedPotionItemID, cachedPotionCount)
+    cachedManaPotionReady = IsItemReady(
+      cachedManaPotionItemID,
+      cachedManaPotionCount
+    )
+  end
 
-  return oldHealthstoneReady ~= cachedHealthstoneReady
+  return oldHealthstoneItemID ~= cachedHealthstoneItemID
+    or oldPotionItemID ~= cachedPotionItemID
+    or oldManaPotionItemID ~= cachedManaPotionItemID
+    or oldHealthstoneReady ~= cachedHealthstoneReady
     or oldPotionReady ~= cachedPotionReady
     or oldManaPotionReady ~= cachedManaPotionReady
 end
