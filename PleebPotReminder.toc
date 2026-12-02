@@ -1,4 +1,4 @@
-## Interface: 120100, 120105, 16001
+## Interface: 120100, 120105, 120107, 16001
 ## Title: PleebPot
 ## Notes: Healthstone, health potion, and mana potion reminders.
 ## Author: Pleeb
