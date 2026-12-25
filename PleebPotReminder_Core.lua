@@ -70,6 +70,7 @@ local BATTLEGROUND_DRAUGHTS = {
 
 local interface = select(4, GetBuildInfo())
 local isForever = interface >= 16000 and interface < 20000
+local isRetail122 = not isForever and interface >= 120200
 
 if isForever then
   POTION_ITEM_IDS = FOREVER_POTION_ITEM_IDS
@@ -105,9 +106,10 @@ local PANEL_BACKDROP = {
   edgeSize = 1,
 }
 
-local healthstoneCurve = C_CurveUtil.CreateCurve()
-local potionCurve = C_CurveUtil.CreateCurve()
-local manaPotionCurve = C_CurveUtil.CreateCurve()
+local CreateThresholdCurve = isRetail122 and C_CurveUtil.CreateColorCurve or C_CurveUtil.CreateCurve
+local healthstoneCurve = CreateThresholdCurve()
+local potionCurve = CreateThresholdCurve()
+local manaPotionCurve = CreateThresholdCurve()
 local holder
 local healthstoneText
 local potionText
@@ -377,15 +379,30 @@ local function GetReminderString(label, itemID, fallbackIcon)
   )
 end
 
+local function ReadThresholdAlpha(curve, powerType)
+  if powerType then
+    if isRetail122 then
+      return curve:Evaluate(UnitPowerPercent("player", powerType, true)).a
+    end
+    return UnitPowerPercent("player", powerType, true, curve)
+  end
+  if isRetail122 then
+    return curve:Evaluate(UnitHealthPercent("player", true)).a
+  end
+  return UnitHealthPercent("player", true, curve)
+end
+
 local function BuildAlphaStepCurve(curve, thresholdPercent)
   local threshold = thresholdPercent / 100
   local epsilon = 0.0001
 
+  local visible = isRetail122 and CreateColor(1, 1, 1, 1) or 1
+  local hidden = isRetail122 and CreateColor(1, 1, 1, 0) or 0
   curve:ClearPoints()
-  curve:AddPoint(0, 1)
-  curve:AddPoint(threshold, 1)
-  curve:AddPoint(min(1, threshold + epsilon), 0)
-  curve:AddPoint(1, 0)
+  curve:AddPoint(0, visible)
+  curve:AddPoint(threshold, visible)
+  curve:AddPoint(min(1, threshold + epsilon), hidden)
+  curve:AddPoint(1, hidden)
 end
 
 function ns.BuildHealthCurves()
@@ -530,22 +547,13 @@ local function UpdateReminder()
   local manaPotionAlpha = 0
 
   if cachedHealthstoneReady then
-    healthstoneAlpha = UnitHealthPercent(
-      "player",
-      true,
-      healthstoneCurve
-    )
+    healthstoneAlpha = ReadThresholdAlpha(healthstoneCurve)
   end
   if cachedPotionReady then
-    potionAlpha = UnitHealthPercent("player", true, potionCurve)
+    potionAlpha = ReadThresholdAlpha(potionCurve)
   end
   if db.enableManaPotion and cachedManaPotionReady then
-    manaPotionAlpha = UnitPowerPercent(
-      "player",
-      MANA_POWER_TYPE,
-      true,
-      manaPotionCurve
-    )
+    manaPotionAlpha = ReadThresholdAlpha(manaPotionCurve, MANA_POWER_TYPE)
   end
 
   healthstoneText:SetAlpha(healthstoneAlpha)
